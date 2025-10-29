@@ -11,6 +11,10 @@ client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 # Магия работы с monster, пока магичесткая строчка, докуметация сказала что надо знать слово декоратор
 app, rt = fast_app(hdrs=Theme.blue.headers())
 
+# История чата
+chat_history = []
+history_deep = 5
+
 # Описываем начальную страницу
 @rt("/")
 def index():          # Имя функции критически не важно, но так принято
@@ -27,18 +31,27 @@ def index():          # Имя функции критически не важн
     )
 
 @rt("/ask", methods=["POST"])
-async def ask(request):         # Асинхронность из-за получения формы. Асинхронность понимаю на уровне идеи, видимо.
-    form = await request.form() # Получаем ответ на сервер в формате словаря
+async def ask(request):             #Без async и await не работает(
+    form = await request.form()
     x = form.get("x", "")
+
+    if (len(chat_history) > history_deep):
+        chat_history.clear()
+        return P("Переполнена история чата, создан новый чат", cls=TextT.error)
+
+
+    # name в Input
+    chat_history.append({"role": "user", "content": x})
 
     # Запрос к GPT
     reply = client.chat.completions.create( # Структура ответа, много чего хранит, например лист ответов -- choices
         model="gpt-4o-mini",  # Надеюсь, что не вылезу за предел бесплатных запросов
-        messages=[ {"role": "user", "content": x} ]
+        messages=chat_history
     )
 
-    # Берём ответ модели
-    answer_text = reply.choices[0].message.content
+    answer_text = reply.choices[0].message.content # Ответ модели
+    chat_history.append({"role": "assistant", "content": answer_text})
+
     return P(answer_text, cls=TextT.success)
 
 # Запуск сервера
